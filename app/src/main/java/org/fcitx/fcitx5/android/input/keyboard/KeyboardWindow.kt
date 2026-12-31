@@ -68,7 +68,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private val keyboards: HashMap<String, BaseKeyboard> by lazy {
         hashMapOf(
             TextKeyboard.Name to TextKeyboard(context, theme),
-            NumberKeyboard.Name to NumberKeyboard(context, theme)
+            NumberKeyboard.Name to NumberKeyboard(context, theme),
+            ZhuyinKeyboard.Name to ZhuyinKeyboard(context, theme)
         )
     }
     private var currentKeyboardName = ""
@@ -91,9 +92,14 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     // This will be called EXACTLY ONCE
     override fun onCreateView(): View {
         keyboardView = context.frameLayout(R.id.keyboard_view)
-        attachLayout(TextKeyboard.Name)
+        attachLayout(textLayoutName())
         return keyboardView
     }
+
+    // 新酷音用注音鍵盤，其他輸入法用原本的鍵盤
+    private fun textLayoutName(
+        ime: InputMethodEntry = fcitx.runImmediately { inputMethodEntryCached }
+    ) = if (ime.uniqueName == "chewing") ZhuyinKeyboard.Name else TextKeyboard.Name
 
     private fun detachCurrentLayout() {
         currentKeyboard?.also {
@@ -123,9 +129,10 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
                 if (remember && target != TextKeyboard.Name) {
                     lastSymbolType = target
                 }
-                if (target == currentKeyboardName) return@execute
+                val actual = if (target == TextKeyboard.Name) textLayoutName() else target
+                if (actual == currentKeyboardName) return@execute
                 detachCurrentLayout()
-                attachLayout(target)
+                attachLayout(actual)
                 if (windowManager.isAttached(this)) {
                     notifyBarLayoutChanged()
                 }
@@ -148,7 +155,13 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     }
 
     override fun onImeUpdate(ime: InputMethodEntry) {
-        currentKeyboard?.onInputMethodUpdate(ime)
+        val isTextLayout = currentKeyboardName == TextKeyboard.Name ||
+            currentKeyboardName == ZhuyinKeyboard.Name
+        if (isTextLayout && currentKeyboardName != textLayoutName(ime)) {
+            switchLayout(TextKeyboard.Name, remember = false)
+        } else {
+            currentKeyboard?.onInputMethodUpdate(ime)
+        }
     }
 
     override fun onPunctuationUpdate(mapping: Map<String, String>) {
